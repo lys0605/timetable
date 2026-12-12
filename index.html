@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Trip Timetable</title>
+<script>
+(function(){ var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap"; document.head.appendChild(l); })();
+</script>
+<style>
+:root{
+  /* layout: each day is one yellow transit line; times sit left of the line, stops right of it */
+  --paper:#f4f6f8; --card:#ffffff; --ink:#12283a; --muted:#566777; --rule:#d5dce4;
+  --line:#f2b705; --accent:#0b5c8e;
+  --warn-bg:#fff1c2; --warn-ink:#5e4200; --ok-bg:#dcf2e4; --ok-ink:#17512f; --need-bg:#fde5d6; --need-ink:#8a3a0c;
+  --sight:#0e7c7b; --food:#c2571a; --move:#51607a; --stay:#6a4fb3; --task:#3d7a3d;
+  --display:"Barlow Condensed","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --body:"Barlow","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --paper:#0d1822; --card:#15232f; --ink:#e8eef3; --muted:#9db0c0; --rule:#2a3b4a;
+    --line:#f2b705; --accent:#6db7e6;
+    --warn-bg:#4a3a08; --warn-ink:#ffe08a; --ok-bg:#163d28; --ok-ink:#a6e3bd; --need-bg:#4a2613; --need-ink:#ffc7a3;
+    --sight:#4cc9c0; --food:#f0a06a; --move:#a9b7cf; --stay:#b9a5f0; --task:#8fd08f;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#0d1822; --card:#15232f; --ink:#e8eef3; --muted:#9db0c0; --rule:#2a3b4a;
+  --line:#f2b705; --accent:#6db7e6;
+  --warn-bg:#4a3a08; --warn-ink:#ffe08a; --ok-bg:#163d28; --ok-ink:#a6e3bd; --need-bg:#4a2613; --need-ink:#ffc7a3;
+  --sight:#4cc9c0; --food:#f0a06a; --move:#a9b7cf; --stay:#b9a5f0; --task:#8fd08f;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 var(--body);-webkit-text-size-adjust:100%}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px 96px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+
+.top{padding:22px 0 10px;display:grid;gap:10px}
+.brand{font:600 14px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
+.brand::before{content:"";width:28px;height:6px;background:var(--line);border-radius:3px}
+h1{font:600 34px/1.1 var(--display);margin:0;text-wrap:balance}
+.tripmeta{color:var(--muted);font-size:15px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.toprow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select.trip{max-width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--card)}
+.btn{padding:8px 14px;border-radius:6px;border:1px solid var(--rule);background:var(--card);font-weight:500}
+.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.danger{color:var(--need-ink);border-color:var(--need-ink);background:transparent}
+.link{background:none;border:0;padding:0;color:var(--accent);font-weight:500;text-decoration:underline;text-underline-offset:2px}
+
+.tabs{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--rule);display:flex;gap:4px;overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:4px solid transparent;padding:10px 12px 8px;font:600 18px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--line)}
+.tabs .n{font-size:13px;margin-left:4px;padding:1px 6px;border-radius:99px;background:var(--need-bg);color:var(--need-ink);letter-spacing:0}
+
+.strip{display:flex;gap:6px;overflow-x:auto;padding:14px 0 6px}
+.daytab{flex:none;min-width:78px;text-align:left;border:1px solid var(--rule);background:var(--card);border-radius:6px;padding:6px 10px;position:relative}
+.daytab b{display:block;font:600 21px/1.1 var(--display)}
+.daytab span{font-size:12px;color:var(--muted);white-space:nowrap}
+.daytab.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.daytab.on span{color:var(--paper)}
+.daytab i{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--food)}
+
+.dayhead{display:flex;gap:14px;align-items:flex-start;margin:14px 0 6px}
+.dnum{font:600 56px/.9 var(--display);border-bottom:6px solid var(--line);padding-bottom:4px;font-variant-numeric:tabular-nums}
+.dayhead h2{font:600 22px/1.25 var(--body);margin:0;text-wrap:balance}
+.meta{margin:4px 0 0;color:var(--muted);font-size:14px}
+.alert{background:var(--warn-bg);color:var(--warn-ink);border-radius:6px;padding:8px 12px;font-size:14px;margin:8px 0 0}
+
+ol.line{list-style:none;margin:14px 0 0;padding:0}
+ol.line>li{display:grid;grid-template-columns:76px 22px minmax(0,1fr);column-gap:10px}
+.rail{position:relative}
+.rail::before{content:"";position:absolute;left:9px;top:0;bottom:0;width:4px;background:var(--line)}
+li.stop .rail i{position:absolute;left:2px;top:18px;width:18px;height:18px;border-radius:50%;background:var(--card);border:4px solid var(--ink)}
+.when{text-align:right;padding-top:14px;font-variant-numeric:tabular-nums}
+.when b{display:block;font:600 23px/1 var(--display)}
+.when span{font-size:14px;color:var(--muted)}
+.when b.slot{font-size:14px;letter-spacing:.04em;text-transform:uppercase;padding-top:4px}
+.leg .txt{font-size:13.5px;color:var(--muted);padding:6px 0 6px 2px}
+.card{background:var(--card);border:1px solid var(--rule);border-left:5px solid var(--move);border-radius:8px;padding:12px 14px;margin:6px 0}
+.t-sight .card{border-left-color:var(--sight)} .t-food .card{border-left-color:var(--food)}
+.t-stay .card{border-left-color:var(--stay)} .t-task .card{border-left-color:var(--task)}
+.head{display:flex;gap:10px;align-items:flex-start}
+.ico{flex:none;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--move);border:1px solid var(--rule)}
+.t-sight .ico{color:var(--sight)} .t-food .ico{color:var(--food)} .t-stay .ico{color:var(--stay)} .t-task .ico{color:var(--task)}
+.ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+h3{font:600 17px/1.3 var(--body);margin:0;overflow-wrap:anywhere}
+.local{margin:1px 0 0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px}
+.chip.need{background:var(--need-bg);color:var(--need-ink)} .chip.ok{background:var(--ok-bg);color:var(--ok-ink)}
+.warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:6px;padding:6px 10px;font-size:14px;margin-top:8px}
+.okline{background:var(--ok-bg);color:var(--ok-ink);border-radius:6px;padding:6px 10px;font-size:14px;margin-top:8px;overflow-wrap:anywhere}
+.banner{background:var(--card);border:2px solid var(--line);border-radius:8px;padding:12px 14px;margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.banner p{margin:0;flex:1 1 260px;font-size:15px}
+.foot{margin-top:28px;color:var(--muted);font-size:13.5px}
+.share h3{margin:18px 0 2px}
+.share p{margin:0 0 8px;font-size:15px;color:var(--muted)}
+.share .row{display:flex;flex-wrap:wrap;gap:8px}
+.note{font-size:15px;margin:8px 0 0;overflow-wrap:anywhere;white-space:pre-line}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.kv{font-size:14.5px;margin:8px 0 0;overflow-wrap:anywhere}
+.kv label{display:block;font:600 12px/1.4 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
+.acts a,.acts .link{font-weight:500}
+.alt{border-top:1px dashed var(--rule);margin-top:10px;padding-top:8px;display:flex;gap:8px;align-items:baseline;font-size:14px;flex-wrap:wrap}
+.alt .or{font:600 12px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.alt .body{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.alt .body span{color:var(--muted)}
+.dayfoot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:16px 0 0 108px;font-size:14px}
+
+.ovrow{display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 14px;margin-top:8px}
+.ovrow .d{font:600 30px/1 var(--display);font-variant-numeric:tabular-nums}
+.ovrow .d small{display:block;font:500 12px/1.3 var(--body);color:var(--muted)}
+.ovrow b{font-weight:600;overflow-wrap:anywhere}
+.ovrow p{margin:2px 0 0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+h2.sec{font:600 20px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;margin:22px 0 4px}
+.hint{color:var(--muted);font-size:14px;margin:4px 0 0}
+.brow{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px 10px;background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 14px;margin-top:8px}
+.brow input[type=checkbox]{width:20px;height:20px;margin-top:2px;accent-color:var(--accent)}
+.brow b{font-weight:600;overflow-wrap:anywhere}
+.brow .sub{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.brow .code{margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.brow .code input,.field input,.field select,.field textarea{width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--paper)}
+.brow .code input{max-width:260px}
+.brow.done b{text-decoration:line-through;color:var(--muted)}
+.empty{background:var(--card);border:1px dashed var(--rule);border-radius:8px;padding:18px;color:var(--muted);margin-top:12px}
+
+dialog{border:0;border-radius:10px;padding:0;width:min(580px,calc(100vw - 24px));background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(8,16,24,.55)}
+.dbody{padding:18px 18px 16px}
+.dbody h2{font:600 24px/1.1 var(--display);margin:0 0 12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.field{display:block;margin-top:10px}
+.field>span{display:block;font:600 12px/1.6 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.dfoot .sp{flex:1}
+ol.steps{padding-left:20px;margin:8px 0;font-size:15px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;font-size:14px;max-width:calc(100vw - 32px);display:none;z-index:20}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.head>div{flex:1;min-width:0}
+.ph{flex:none;display:block;padding:0;border:0;background:var(--rule);border-radius:6px;overflow:hidden;width:124px;height:92px}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph.fl{float:right;margin:0 0 6px 10px}
+.ovph{display:flex;gap:6px;margin-top:8px;overflow:hidden}
+.ovph .ph{flex:1 1 0;min-width:0;max-width:132px;height:68px}
+.tixrow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
+.tix{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border:1px solid var(--accent);border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:var(--card)}
+.tix span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+.tix svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.tix.gone{opacity:.5;pointer-events:none}
+.phgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin-top:8px;max-height:250px;overflow:auto}
+.phgrid button{padding:0;border:3px solid transparent;border-radius:6px;overflow:hidden;aspect-ratio:4/3;background:var(--rule)}
+.phgrid button.on{border-color:var(--accent)}
+.phgrid img{width:100%;height:100%;object-fit:cover;display:block}
+.bigph{display:block;width:100%;max-height:68vh;object-fit:contain;background:#0d1822;border-radius:6px}
+.share .row input{flex:1 1 220px;min-width:0;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--paper)}
+.empty .row{margin-top:10px} .empty p{margin:0 0 4px}
+@media (max-width:480px){
+  .ph{width:84px;height:64px}
+  .head{flex-wrap:wrap} .head .ph{order:3;width:100%;height:128px}
+  h1{font-size:28px}
+  ol.line>li{grid-template-columns:60px 18px minmax(0,1fr);column-gap:8px}
+  .rail::before{left:7px} li.stop .rail i{left:0}
+  .when b{font-size:20px} .when b.slot{font-size:12px;letter-spacing:0}
+  .dnum{font-size:44px} .dayhead h2{font-size:19px}
+  .dayfoot{margin-left:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top" id="top"><div class="brand">Trip Timetable</div><h1>Loading trips</h1></header>
+  <nav class="tabs" id="tabs" aria-label="Views"></nav>
+  <main id="view"><p class="empty">Loading trips…</p></main>
+</div>
+<dialog id="dlg"></dialog>
+<input type="file" id="file-in" accept=".json,application/json" hidden>
+<input type="file" id="att-in" accept="application/pdf,image/*,.pdf,.pkpass" multiple hidden>
+<input type="file" id="img-in" accept="image/*" hidden>
+<script type="application/json" id="cfg">{"site":"https://lys0605.github.io/timetable/","repo":"lys0605/timetable"}</script>
+<script type="application/json" id="seed">{"version":"site","trips":{}}</script>
+<div id="toast" role="status"></div>
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enc = encodeURIComponent;
+const SLOTS = {
+  morning:{label:"Morning", at:480, win:["09:00","12:00"]},
+  noon:{label:"Midday", at:720, win:["12:00","13:30"]},
+  afternoon:{label:"Afternoon", at:840, win:["14:00","17:30"]},
+  evening:{label:"Evening", at:1110, win:["18:30","20:30"]}
+};
+const TYPES = {sight:"Sight", food:"Food", move:"Transport", stay:"Stay", task:"To do"};
+const VIEWS = ["plan","overview","bookings","ideas"];
+const svg = d => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  sight: svg('<path d="M2.5 13.5h11M4 13.5V7l4-3 4 3v6.5M7 13.5v-3h2v3"/>'),
+  food: svg('<path d="M4.5 2v4.5a1.5 1.5 0 0 0 3 0V2M6 8v6M11.5 2c-1.3 1-1.7 3-1.7 5h1.7v7"/>'),
+  move: svg('<path d="M2 8h11.5M9.5 4l4 4-4 4"/>'),
+  stay: svg('<path d="M2 12.5V4M2 9.5h12v3M14 9.5a3 3 0 0 0-3-3H6v3"/>'),
+  task: svg('<path d="M3 8.5l3 3 7-7"/>'),
+  ticket: svg('<path d="M2 5.5h12v2a1.5 1.5 0 0 0 0 3v2H2v-2a1.5 1.5 0 0 0 0-3zM10 5.5v7"/>')
+};
+const state = {mode:"loading", slow:false, trips:new Map(), tripId:null, items:new Map(), itemsReady:false,
+  view:"plan", day:1, canWrite:null, readOnly:false, open:new Set(), dirty:false, remote:{}, attachFor:null, pulling:false};
+let db = null, downloads = null, unsubItems = null, raf = 0;
+const inClaude = !!(window.claude && window.claude.use);
+let cfg = {site:"", repo:""};
+
+/* ---------- attached files (tickets, own pictures): kept in this browser, outside the plan text ---------- */
+const files = (() => {
+  const mem = new Map(), urls = new Map(); let dbp = null;
+  const open = () => dbp || (dbp = new Promise(res => { try { const r = indexedDB.open("tt-files", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null); } catch (e) { res(null); } }));
+  const tx = async (mode, fn) => { const d = await open(); if (!d) return undefined; return new Promise(res => { try { const t = d.transaction("f", mode), rq = fn(t.objectStore("f")); t.oncomplete = () => res(rq.result); t.onerror = t.onabort = () => res(undefined); } catch (e) { res(undefined); } }); };
+  return {
+    async put(id, blob){ mem.set(id, blob); urls.delete(id); await tx("readwrite", st => st.put(blob, id)); },
+    async get(id){ if (mem.has(id)) return mem.get(id); const b = await tx("readonly", st => st.get(id)); if (b) mem.set(id, b); return b || null; },
+    async del(id){ mem.delete(id); urls.delete(id); await tx("readwrite", st => st.delete(id)); },
+    async url(id){ if (urls.has(id)) return urls.get(id); const b = await this.get(id); if (!b) return ""; const u = URL.createObjectURL(b); urls.set(id, u); return u; }
+  };
+})();
+/* only these kinds open inside the browser; anything else is offered as a download */
+const SAFE = /^(application\/pdf|image\/(png|jpeg|gif|webp|heic|heif)|application\/vnd\.apple\.pkpass)$/;
+const safeType = t => SAFE.test(t || "") ? t : "application/octet-stream";
+const typeOf = f => SAFE.test(f.type || "") ? f.type : /\.pdf$/i.test(f.name || "") ? "application/pdf" : /\.pkpass$/i.test(f.name || "") ? "application/vnd.apple.pkpass" : "application/octet-stream";
+async function hydrate(){
+  for (const el of document.querySelectorAll("[data-file]")) {
+    const u = await files.url(el.dataset.file);
+    if (!u) { el.classList.add("gone"); el.title = "This file is not on this device."; continue; }
+    if (el.tagName === "IMG") { if (el.src !== u) el.src = u; } else el.href = u;
+  }
+}
+const b64 = async blob => { const u = new Uint8Array(await blob.arrayBuffer()); let t = ""; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const b64u = u => btoa(String.fromCharCode.apply(null, u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = t => unb64(t.replace(/-/g, "+").replace(/_/g, "/"));
+const rnd = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
+const validTrip = o => { const okId = x => /^[\w.-]{1,60}$/.test(x || ""); return !!o && o.format === "trip-timetable" && okId(o.tripId) && !!o.meta && Array.isArray(o.meta.days) && Object.keys(o.items || {}).every(okId); };
+async function exportFull(id){
+  const o = db.exportTrip(id), out = {};
+  for (const it of Object.values(o.items)) {
+    const ids = (it.files || []).map(f => f.id); if ((it.img || "").startsWith("file:")) ids.push(it.img.slice(5));
+    for (const fid of ids) { const b = await files.get(fid); if (b) out[fid] = {type:b.type, data:await b64(b)}; }
+  }
+  o.files = out; return o;
+}
+async function importFull(o){
+  for (const [fid, f] of Object.entries(o.files || {})) if (/^[\w.-]{1,60}$/.test(fid) && f && typeof f.data === "string") { try { await files.put(fid, new Blob([unb64(f.data)], {type:safeType(f.type)})); } catch (e) {} }
+  return db.importTrip(o);
+}
+
+/* ---------- photos: suggested from Wikipedia, searched on Wikimedia Commons, pasted, or your own ---------- */
+const wiki = (() => {
+  let m = {}; try { m = JSON.parse(localStorage.getItem("tt.wiki.v1") || "{}") || {}; } catch (e) {}
+  let busy = false;
+  return {
+    get:k => m[k] && m[k].u ? m[k] : null,
+    async fill(keys){
+      const need = [...new Set(keys)].filter(k => /^[a-z-]{2,12}:.+/.test(k || "") && !(k in m));
+      if (!need.length || busy || inClaude || navigator.onLine === false) return;
+      busy = true;
+      try {
+        const by = {}; for (const k of need) { const i = k.indexOf(":"); (by[k.slice(0, i)] = by[k.slice(0, i)] || []).push(k.slice(i + 1)); }
+        for (const [lang, titles] of Object.entries(by)) for (let i = 0; i < titles.length; i += 40) {
+          const part = titles.slice(i, i + 40);
+          const r = await fetch("https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages%7Cinfo&inprop=url&piprop=thumbnail&pithumbsize=500&pilimit=50&titles=" + enc(part.join("|")));
+          const q = (await r.json()).query || {}, fwd = {}, pages = {};
+          for (const x of [...(q.normalized || []), ...(q.redirects || [])]) fwd[x.from] = x.to;
+          for (const p of q.pages || []) pages[p.title] = p;
+          for (const t of part) { let k = t, n = 0; while (fwd[k] && n++ < 5) k = fwd[k]; const p = pages[k], u = p && p.thumbnail && p.thumbnail.source; m[lang + ":" + t] = /^https:\/\/upload\.wikimedia\.org\//.test(u || "") ? {u, p:p.fullurl || ""} : {}; }
+        }
+        try { localStorage.setItem("tt.wiki.v1", JSON.stringify(m)); } catch (e) {}
+        schedule();
+      } catch (e) {} finally { busy = false; }
+    }
+  };
+})();
+function photoOf(it){
+  const g = it.img || "";
+  if (g.startsWith("file:")) return {file:g.slice(5)};
+  if (/^https:\/\/\S+$/.test(g)) return {u:g, by:it.imgBy || "", src:it.imgSrc || ""};
+  const w = wiki.get(it.wiki || "");
+  return w ? {u:w.u, by:"Wikipedia", src:w.p} : null;
+}
+const phImg = p => `<img alt="" loading="lazy" ${p.file ? `data-file="${esc(p.file)}"` : `src="${esc(p.u)}" referrerpolicy="no-referrer"`}>`;
+function phHtml(it, tag, cls){
+  const p = photoOf(it); if (!p) return "";
+  return tag === "button" ? `<button type="button" class="ph${cls || ""}" data-act="photo" data-id="${esc(it.id)}" aria-label="Photo: ${esc(it.name)}">${phImg(p)}</button>` : `<span class="ph">${phImg(p)}</span>`;
+}
+const phNow = it => { const p = photoOf(it); return p ? `<div class="row"><span class="ph">${phImg(p)}</span><span class="hint">${it.img ? (p.file ? "Your own picture" : esc(p.by || "Chosen photo")) : "Suggested from Wikipedia"}</span>${it.img ? `<button type="button" class="link" data-act="phclear">Remove photo</button>` : ""}</div>` : `<p class="hint">No photo yet. Search, use your own picture, or paste an image address.</p>`; };
+function setPhoto(img, by, src){
+  const f = $("#item-form"); if (!f) return;
+  $("#f-img", f).value = img; $("#f-imgby", f).value = by || ""; $("#f-imgsrc", f).value = src || ""; $("#f-imgurl", f).value = "";
+  $("#ph-now", f).innerHTML = phNow({img, imgBy:by, imgSrc:src, wiki:f.dataset.wiki}); hydrate();
+}
+function openPhoto(it){
+  const p = it && photoOf(it); if (!p) return; const dlg = $("#dlg");
+  dlg.innerHTML = `<div class="dbody"><h2>${esc(it.name)}</h2><img class="bigph" alt="" ${p.file ? `data-file="${esc(p.file)}"` : `src="${esc(p.u)}" referrerpolicy="no-referrer"`}>
+    <p class="hint">${p.file ? "Your own picture." : "Photo: " + esc(p.by || "chosen by you") + (/^https:\/\/\S+$/.test(p.src || "") ? " · " + ext(p.src, "Source and licence") : "")}</p>
+    <div class="dfoot"><button class="btn" data-act="close">Close</button></div></div>`;
+  dlg.showModal(); hydrate();
+}
+async function searchPhotos(q){
+  const r = await fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrnamespace=6&gsrlimit=18&gsrsearch=" + enc("filetype:bitmap " + q) + "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=500&iiextmetadatafilter=Artist%7CLicenseShortName");
+  const pages = ((await r.json()).query || {}).pages || [];
+  const text = h => { try { return new DOMParser().parseFromString(String(h || ""), "text/html").body.textContent.trim().slice(0, 80); } catch (e) { return ""; } };
+  return pages.sort((a, b) => (a.index || 0) - (b.index || 0)).map(p => { const i = (p.imageinfo || [])[0] || {}, x = i.extmetadata || {}; return {u:i.thumburl || "", src:i.descriptionurl || "", by:[text(x.Artist && x.Artist.value), text(x.LicenseShortName && x.LicenseShortName.value), "Wikimedia Commons"].filter(Boolean).join(" · ")}; }).filter(p => /^https:\/\/upload\.wikimedia\.org\//.test(p.u));
+}
+async function runPhotoSearch(){
+  const q = $("#ph-q").value.trim(), grid = $("#ph-grid"), msg = $("#ph-msg"); if (!q) return;
+  if (inClaude) { msg.textContent = "Photo search works when this page is opened outside Claude. Here you can paste an image address or use your own picture."; return; }
+  msg.textContent = "Searching Wikimedia Commons…"; grid.hidden = true;
+  try {
+    const res = await searchPhotos(q); if (!$("#ph-grid")) return;
+    grid.innerHTML = res.map(p => `<button type="button" data-act="phpick" data-u="${esc(p.u)}" data-by="${esc(p.by)}" data-src="${esc(p.src)}" title="${esc(p.by)}"><img alt="" loading="lazy" src="${esc(p.u)}" referrerpolicy="no-referrer"></button>`).join("");
+    grid.hidden = !res.length;
+    msg.textContent = res.length ? "Choose a photo. These are free photos from Wikimedia Commons; the credit stays with the photo." : "No photos found for these words. Try the place name in English or in the local language.";
+  } catch (e) { msg.textContent = "The photo search could not be reached. Check the connection."; }
+}
+async function shrink(file){
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", 0.82));
+  } catch (e) { return file; }
+}
+
+/* ---------- tickets ---------- */
+const tixHtml = it => { const h = (it.files || []).map(f => `<a class="tix" data-file="${esc(f.id)}" target="_blank" rel="noopener" title="${esc(f.name)}">${ICON.ticket}<span>${esc(f.name)}</span></a>`).join("") + (/^https:\/\/\S+$/.test(it.link || "") ? `<a class="tix" href="${esc(it.link)}" target="_blank" rel="noopener">${ICON.ticket}<span>Ticket link ↗</span></a>` : ""); return h ? `<div class="tixrow">${h}</div>` : ""; };
+const tixEdit = it => (it.files || []).length ? it.files.map(f => `<div class="tixrow"><a class="tix" data-file="${esc(f.id)}" target="_blank" rel="noopener">${ICON.ticket}<span>${esc(f.name)}</span></a><button type="button" class="link" data-act="unattach" data-id="${esc(it.id)}" data-fid="${esc(f.id)}">Remove</button></div>`).join("") : `<p class="hint">No ticket attached yet.</p>`;
+function refreshTix(id, metas){ const box = $("#tix-list"), f = $("#item-form"); if (box && f && f.dataset.id === id) { box.innerHTML = tixEdit({id, files:metas}); hydrate(); } }
+async function detach(id, fid){
+  const it = state.items.get(id); if (!it) return;
+  const metas = (it.files || []).filter(f => f.id !== fid);
+  if (await write(() => itemRef(id).update({files:metas}))) { await files.del(fid); refreshTix(id, metas); }
+}
+
+/* ---------- website link: an encrypted copy on the website, the key travels only inside the link ---------- */
+const sync = (() => {
+  let m = {}; try { m = JSON.parse(localStorage.getItem("tt.sync.v1") || "{}") || {}; } catch (e) {}
+  const save = () => { try { localStorage.setItem("tt.sync.v1", JSON.stringify(m)); } catch (e) {} };
+  return {get:id => m[id] || null, set(id, v){ m[id] = v; save(); }, touch(id){ if (m[id] && !m[id].dirty) { m[id].dirty = true; save(); } }, all:() => Object.entries(m)};
+})();
+const pipe = async (bytes, ts) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(ts)).arrayBuffer());
+async function seal(obj, key){
+  let data = new TextEncoder().encode(JSON.stringify(obj)), flag = 0;
+  if (window.CompressionStream) { data = await pipe(data, new CompressionStream("gzip")); flag = 1; }
+  const iv = crypto.getRandomValues(new Uint8Array(12)), k = await crypto.subtle.importKey("raw", unb64u(key), "AES-GCM", false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM", iv}, k, data)), out = new Uint8Array(16 + ct.length);
+  out.set([84, 84, 49, flag]); out.set(iv, 4); out.set(ct, 16); return out;
+}
+async function unseal(buf, key){
+  const u = new Uint8Array(buf); if (u[0] !== 84 || u[1] !== 84 || u[2] !== 49) throw new Error("format");
+  const k = await crypto.subtle.importKey("raw", unb64u(key), "AES-GCM", false, ["decrypt"]);
+  let data = new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM", iv:u.subarray(4, 16)}, k, u.subarray(16)));
+  if (u[3] === 1) data = await pipe(data, new DecompressionStream("gzip"));
+  return JSON.parse(new TextDecoder().decode(data));
+}
+const siteBase = () => /^https?:$/.test(location.protocol) && !inClaude ? new URL(".", location.href).href : (cfg.site || "");
+const shareUrl = sh => (cfg.site || siteBase()) + "#s=" + sh.fid + "." + sh.key;
+const shareTok = () => { const m = /^#s=([\w-]{8,40})\.([\w-]{43})$/.exec(location.hash); return m ? {fid:m[1], key:m[2]} : null; };
+async function fetchBundle(sh){
+  const base = siteBase(); if (!base || inClaude) return null;
+  const r = await fetch(base + "data/" + sh.fid + ".enc?v=" + Date.now(), {cache:"no-store"});
+  return r.ok ? unseal(await r.arrayBuffer(), sh.key) : null;
+}
+async function pull(sh, quiet){
+  let o = null;
+  try { o = await fetchBundle(sh); }
+  catch (e) { if (!quiet) toast(navigator.onLine === false ? "You are offline. The shared trip loads when you are back online." : "This link could not be opened. Check that the whole link was copied."); return; }
+  if (!o || !validTrip(o)) { if (!quiet) toast("No trip was found for this link."); return; }
+  const id = o.tripId, have = sync.get(id), exists = db.has("trips/" + id), ver = +o.ver || 1;
+  if (exists && have && have.fid === sh.fid && ver <= (have.ver || 0)) { if (!quiet) openTrip(id); return; }
+  if (exists && (!have || have.dirty)) { state.remote[id] = {o, sh}; if (!quiet) openTrip(id); schedule(); return; }
+  await importFull(o); sync.set(id, {fid:sh.fid, key:sh.key, ver, dirty:false});
+  if (!quiet) openTrip(id);
+  if (!quiet || exists) toast(exists ? "This trip was updated from the website." : "Shared trip loaded.");
+}
+function resetAll(){ db.reset(); for (const [id, sh] of sync.all()) { sync.set(id, {...sh, ver:0, dirty:false}); pull(sh, true); } }
+const gh = (path, opt) => fetch("https://api.github.com/repos/" + cfg.repo + "/contents/" + path, {...opt, headers:{Accept:"application/vnd.github+json", "Content-Type":"application/json", Authorization:"Bearer " + (pref.get("ghtoken") || "")}});
+async function publish(force){
+  const id = state.tripId, sh = sync.get(id) || {fid:rnd(12), key:rnd(32), ver:0, dirty:true};
+  if (!force) { let now = null; try { now = await fetchBundle(sh); } catch (e) {} if (now && (+now.ver || 1) > (sh.ver || 0)) return "newer"; }
+  const o = await exportFull(id); o.ver = (sh.ver || 0) + 1;
+  const bytes = await seal(o, sh.key), path = "data/" + sh.fid + ".enc";
+  const head = await gh(path, {method:"GET"}); if (head.status === 401 || head.status === 403) return "auth";
+  const sha = head.ok ? (await head.json()).sha : undefined;
+  const put = await gh(path, {method:"PUT", body:JSON.stringify({message:"Update trip data", content:await b64(new Blob([bytes])), sha})});
+  if (!put.ok) return [401, 403, 404].includes(put.status) ? "auth" : "fail";
+  sync.set(id, {fid:sh.fid, key:sh.key, ver:o.ver, dirty:false}); return "ok";
+}
+function siteHtml(){
+  if (!cfg.repo) return "";
+  if (inClaude) return `<h3>Website link</h3><p>Publishing to the website works when this page is opened outside Claude.</p>`;
+  const sh = sync.get(state.tripId), tok = pref.get("ghtoken");
+  let h = `<h3>Website link</h3>`;
+  h += sh && sh.ver ? `<p>Anyone who has this link can read this trip, booking codes and tickets included. Without the link the copy on the website cannot be read: it is encrypted, and the key is only in the link.</p>
+    <div class="row"><input type="text" id="share-url" readonly value="${esc(shareUrl(sh))}" aria-label="Share link"><button class="btn primary" data-act="copylink">Copy link</button></div>
+    <p style="margin-top:8px">${sh.dirty ? "You have changes on this device that are not on the website yet." : "The website has your latest version (" + sh.ver + ")."}</p>`
+    : `<p>This trip is not on the website yet. Publishing puts an encrypted copy there and gives you a private link to share.</p>`;
+  h += tok ? `<div class="row"><button class="btn" data-act="publish">${sh && sh.ver ? "Publish my changes" : "Publish and create the link"}</button><button class="link" data-act="forgettoken">Forget the access token on this device</button></div>`
+    : `<p>To publish from this page, paste a GitHub access token that is limited to the repository ${esc(cfg.repo)} with Contents set to Read and write. It stays in this browser.</p>
+    <div class="row"><input type="password" id="gh-token" placeholder="github_pat_…" aria-label="GitHub access token" autocomplete="off"><button class="btn" data-act="savetoken">Save token</button></div>`;
+  return h;
+}
+function openNewTrip(){
+  const dlg = $("#dlg");
+  dlg.innerHTML = `<form class="dbody" id="trip-form"><h2>New trip</h2><p class="hint">Plan by day number first. You can set the dates later.</p>
+    <label class="field"><span>Title</span><input type="text" id="f-title" required placeholder="Kyoto in autumn"></label>
+    <div class="grid2"><label class="field"><span>Number of days</span><input type="number" id="f-days" min="1" max="60" value="5" required></label><label class="field"><span>Start date, if known</span><input type="date" id="f-date"></label></div>
+    <div class="dfoot"><span class="sp"></span><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Create</button></div></form>`;
+  dlg.showModal();
+}
+function openDay(){
+  const trip = cur(), d = trip && (trip.days || []).find(x => x.n === state.day); if (!d) return; const dlg = $("#dlg");
+  dlg.innerHTML = `<form class="dbody" id="day-form"><h2>Day ${d.n}</h2>
+    <label class="field"><span>Title</span><input type="text" id="f-dtitle" value="${esc(d.title || "")}"></label>
+    <label class="field"><span>Area</span><input type="text" id="f-darea" value="${esc(d.area || "")}"></label>
+    <label class="field"><span>Where you sleep</span><input type="text" id="f-dstay" value="${esc(d.stay || "")}"></label>
+    <div class="dfoot"><span class="sp"></span><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div></form>`;
+  dlg.showModal();
+}
+
+/* ---------- storage: the plan inside this file, plus changes kept in this browser ---------- */
+function makeLocalDb(seed){
+  const KEY = "tt.data.v1", subs = new Set();
+  const fromSeed = () => { const m = new Map(); for (const [tid, t] of Object.entries(seed.trips || {})) { m.set("trips/" + tid, t.meta); for (const [iid, it] of Object.entries(t.items || {})) m.set("trips/" + tid + "/items/" + iid, it); } return m; };
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+  let dirty = !!(saved && saved.docs);
+  let store = dirty ? new Map(Object.entries(saved.docs)) : fromSeed(), base = dirty ? saved.base : seed.version;
+  const persist = () => { dirty = true; try { localStorage.setItem(KEY, JSON.stringify({base, docs:Object.fromEntries(store)})); } catch (e) { throw {code:"quota_exceeded"}; } };
+  const fire = () => { for (const f of [...subs]) f(); };
+  const snap = p => ({id:p.split("/").pop(), exists:store.has(p), data:() => store.get(p), metadata:{fromCache:false}});
+  const sub = f => { subs.add(f); setTimeout(() => { if (subs.has(f)) f(); }, 0); return () => subs.delete(f); };
+  const clone = d => JSON.parse(JSON.stringify(d));
+  const hit = p => { const m = /^trips\/([^/]+)/.exec(p); if (m) sync.touch(m[1]); };
+  const doc = p => ({id:p.split("/").pop(), path:p,
+    async set(d){ store.set(p, clone(d)); persist(); hit(p); fire(); },
+    async update(d){ if (!store.has(p)) throw {code:"invalid_argument"}; store.set(p, {...store.get(p), ...clone(d)}); persist(); hit(p); fire(); },
+    async delete(){ store.delete(p); persist(); hit(p); fire(); },
+    onSnapshot(next){ return sub(() => next(snap(p))); }});
+  const collection = c => {
+    const mk = () => { const docs = [...store.keys()].filter(p => p.startsWith(c + "/") && !p.slice(c.length + 1).includes("/")).sort().map(snap); return {docs, size:docs.length, empty:!docs.length, metadata:{fromCache:false}}; };
+    const q = {path:c, limit:() => q, onSnapshot(next){ return sub(() => next(mk())); }, doc:id => doc(c + "/" + id)}; return q; };
+  return {doc, collection, has:p => store.has(p), seeded:() => Object.keys(seed.trips || {}).length > 0,
+    stale:() => dirty && base !== seed.version,
+    reset(){ store = fromSeed(); base = seed.version; dirty = false; try { localStorage.removeItem(KEY); } catch (e) {} fire(); },
+    keep(){ base = seed.version; try { persist(); } catch (e) {} },
+    exportTrip(id){ const items = {}; for (const [p, d] of store) if (p.startsWith("trips/" + id + "/items/")) items[p.split("/").pop()] = d; return {format:"trip-timetable", version:1, saved:new Date().toISOString(), tripId:id, meta:store.get("trips/" + id), items}; },
+    importTrip(o){ const id = o.tripId; for (const p of [...store.keys()]) if (p.startsWith("trips/" + id + "/items/")) store.delete(p); store.set("trips/" + id, o.meta); for (const [iid, d] of Object.entries(o.items || {})) store.set("trips/" + id + "/items/" + iid, d); persist(); fire(); return id; }};
+}
+async function saveFile(name, text, mime){
+  if (inClaude) { if (!downloads) return false; try { await downloads.save({filename:name, data:text}); return true; } catch (e) { return false; } }
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type:mime})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); return true; } catch (e) { return false; }
+}
+
+const pref = {
+  get(k){ try { return localStorage.getItem("tt." + k); } catch (e) { return null; } },
+  set(k, v){ try { localStorage.setItem("tt." + k, v); } catch (e) {} }
+};
+const cur = () => state.trips.get(state.tripId) || null;
+const editable = () => !state.readOnly && state.canWrite !== false && !!db;
+const mins = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ""); return m ? +m[1] * 60 + +m[2] : null; };
+const hhmm = n => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+const key = it => mins(it.start) ?? (SLOTS[it.slot] ? SLOTS[it.slot].at : 1439);
+const cmp = (a, b) => key(a) - key(b) || (a.ord ?? 0) - (b.ord ?? 0) || String(a.name).localeCompare(String(b.name));
+function dayDate(trip, n){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trip && trip.start || "");
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n - 1)) : null;
+}
+const fmtDay = dt => new Intl.DateTimeFormat("en-GB", {weekday:"short", day:"numeric", month:"short", timeZone:"UTC"}).format(dt).replace(",", "");
+const fmtFull = dt => new Intl.DateTimeFormat("en-GB", {weekday:"long", day:"numeric", month:"long", year:"numeric", timeZone:"UTC"}).format(dt);
+const itemsOf = day => [...state.items.values()].filter(i => i.day === day).sort(cmp);
+function arrange(list){
+  const groups = new Map(), out = [], seen = new Set();
+  for (const it of list) if (it.grp) { if (!groups.has(it.grp)) groups.set(it.grp, []); groups.get(it.grp).push(it); }
+  for (const it of list) {
+    if (!it.grp) { out.push({it, alts:[]}); continue; }
+    if (seen.has(it.grp)) continue;
+    seen.add(it.grp);
+    const g = groups.get(it.grp), main = g.find(x => x.pick) || g[0];
+    out.push({it:main, alts:g.filter(x => x !== main)});
+  }
+  return out.sort((a, b) => cmp(a.it, b.it));
+}
+const startPt = it => it.from || it.place || "";
+const endPt = it => it.to || it.place || "";
+const mapUrl = q => "https://www.google.com/maps/search/?api=1&query=" + enc(q);
+const dirUrl = (a, b) => "https://www.google.com/maps/dir/?api=1&origin=" + enc(a) + "&destination=" + enc(b) + "&travelmode=transit";
+const ext = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)} ↗</a>`;
+function whenText(trip, it){
+  const parts = [];
+  if (it.day != null) { const dt = dayDate(trip, it.day); parts.push("D" + it.day + (dt ? " " + fmtDay(dt) : "")); } else parts.push("No day yet");
+  if (it.start) parts.push(it.start + (it.end ? "–" + it.end : "")); else if (SLOTS[it.slot]) parts.push(SLOTS[it.slot].label);
+  return parts.join(" · ");
+}
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = "none"; }, 4200); }
+
+/* ---------- rendering ---------- */
+function schedule(){
+  const a = document.activeElement;
+  if (a && $("#view").contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type === "text"))) { state.dirty = true; return; }
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(render);
+}
+function render(){
+  state.dirty = false;
+  const trip = cur();
+  renderTop(trip); renderTabs(trip);
+  const v = $("#view");
+  if (state.mode === "loading") { v.innerHTML = `<p class="empty">${state.slow ? "Still trying to reach the trip data. It will appear here once the connection answers." : "Loading trips…"}</p>`; return; }
+  if (state.mode === "nodb") { v.innerHTML = `<p class="empty">The trips are kept in this page's shared store, which needs you to be signed in to Claude. Open the page from claude.ai to see them.</p>`; return; }
+  if (state.mode === "error") { v.innerHTML = `<p class="empty">The trip data can't be read right now. Reload the page to try again.</p>`; return; }
+  if (!trip) { v.innerHTML = state.pulling ? `<p class="empty">Opening the shared trip…</p>` : `<div class="empty"><p><b>No trip is open on this device yet.</b></p><p>Open the link you were sent, open a trip file, or start a new trip.</p><div class="row"><button class="btn primary" data-act="newtrip">New trip</button><button class="btn" data-act="opentrip">Open a trip file</button></div></div>`; return; }
+  if (!state.itemsReady) { v.innerHTML = `<p class="empty">Loading this trip…</p>`; return; }
+  const stale = db.stale() ? `<div class="banner"><p>This file carries a newer plan than the changes saved in this browser.</p><button class="btn primary" data-act="usenew">Use the new plan</button><button class="btn" data-act="keepmine">Keep my version</button></div>` : "";
+  const sh = sync.get(state.tripId);
+  const newer = state.remote[state.tripId] ? `<div class="banner"><p>A newer version of this trip is on the website, and this device also has its own changes.</p><button class="btn primary" data-act="takeremote">Use the website version</button><button class="btn" data-act="keeplocal">Keep mine</button></div>` : "";
+  v.innerHTML = stale + newer + (state.view === "overview" ? viewOverview(trip) : state.view === "bookings" ? viewBookings(trip) : state.view === "ideas" ? viewIdeas(trip) : viewPlan(trip))
+    + `<p class="foot">${sh && sh.ver ? (sh.dirty ? "You have changes on this device that are not on the website link yet. Publish them from Share and export. " : "This trip matches version " + sh.ver + " on the website link. ") : ""}Changes are saved in this browser only, until you publish them or send a trip file.</p>`;
+  hydrate();
+}
+function renderTop(trip){
+  const top = $("#top");
+  if (!trip) { top.innerHTML = `<div class="brand">Trip Timetable</div><h1>${state.mode === "loading" ? "Loading trips" : "Trip Timetable"}</h1>`; return; }
+  const days = trip.days || [], d1 = dayDate(trip, 1), dn = dayDate(trip, days.length || 1);
+  const range = d1 ? fmtDay(d1) + " – " + fmtDay(dn) + " " + dn.getUTCFullYear() : "No dates yet";
+  const opts = [...state.trips.entries()].sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
+    .map(([id, t]) => `<option value="${esc(id)}"${id === state.tripId ? " selected" : ""}>${esc(t.title || id)}</option>`).join("");
+  const src = /^https:\/\/docs\.google\.com\//.test(trip.source || "") ? ext(trip.source, "Original plan") : "";
+  top.innerHTML = `<div class="brand">Trip Timetable</div>
+    <h1>${esc(trip.title || "")}</h1>
+    <div class="tripmeta"><span>${esc(range)} · ${days.length} days</span>${trip.sub ? `<span>${esc(trip.sub)}</span>` : ""}${src}</div>
+    <div class="toprow">
+      ${state.trips.size > 1 ? `<select class="trip" id="trip-select" aria-label="Trip">${opts}</select>` : ""}
+      <button class="btn" data-act="dates">${d1 ? "Change dates" : "Set start date"}</button>
+      <button class="btn" data-act="share">Share and export</button>
+      <button class="btn" data-act="newtrip">New trip</button>
+    </div>`;
+}
+function renderTabs(trip){
+  const need = trip ? [...state.items.values()].filter(i => i.book === "need").length : 0;
+  $("#tabs").innerHTML = VIEWS.map(v => `<button data-act="view" data-v="${v}" class="${v === state.view ? "on" : ""}">${v === "plan" ? "Plan" : v === "overview" ? "Overview" : v === "bookings" ? "Bookings" : "Ideas"}${v === "bookings" && need ? `<span class="n">${need}</span>` : ""}</button>`).join("");
+}
+function stopHtml(trip, r){
+  const it = r.it, open = state.open.has(it.id), slot = SLOTS[it.slot];
+  const when = it.start ? `<b>${esc(it.start)}</b>${it.end ? `<span>${esc(it.end)}</span>` : ""}` : `<b class="slot">${slot ? slot.label : it.type === "stay" ? "Stay" : "Any time"}</b>`;
+  const chips = (it.book === "need" ? `<span class="chip need">To book</span>` : "") + (it.book === "done" ? `<span class="chip ok">Booked${it.code ? " · " + esc(it.code) : ""}</span>` : "");
+  const hasMore = (it.note || "").length > 36 || it.food || it.foodNote;
+  const links = [];
+  if (it.from && it.to) links.push(ext(dirUrl(it.from, it.to), "Route"));
+  else if (it.place) links.push(ext(mapUrl(it.place), "Map"));
+  if (hasMore) links.push(`<button class="link" data-act="more" data-id="${esc(it.id)}">${open ? "Less" : "Details"}</button>`);
+  if (editable()) links.push(`<button class="link" data-act="edit" data-id="${esc(it.id)}">Edit</button>`);
+  if (editable() && it.book) links.push(`<button class="link" data-act="attach" data-id="${esc(it.id)}">Attach ticket</button>`);
+  const alts = r.alts.map(a => `<div class="alt"><span class="or">or</span><div class="body"><b>${esc(a.name)}</b>${a.local ? " " + esc(a.local) : ""}${a.note ? ` <span>${esc(a.note)}</span>` : ""}</div>${a.place ? ext(mapUrl(a.place), "Map") : ""}${editable() ? `<button class="link" data-act="pick" data-id="${esc(a.id)}">Choose this</button>` : ""}</div>`).join("");
+  return `<li class="stop t-${esc(it.type || "sight")}"><div class="when">${when}</div><div class="rail"><i></i></div>
+    <div class="card"><div class="head"><span class="ico">${ICON[it.type] || ICON.sight}</span><div><h3>${esc(it.name)}</h3>${it.local ? `<p class="local">${esc(it.local)}</p>` : ""}</div>${phHtml(it, "button")}</div>
+    ${chips ? `<div class="chips">${chips}</div>` : ""}${tixHtml(it)}
+    ${it.ok ? `<div class="okline">✓ ${esc(it.ok)}</div>` : ""}${it.warn ? `<div class="warn">${esc(it.warn)}</div>` : ""}
+    ${it.note ? `<p class="note${open ? "" : " clamp"}">${esc(it.note)}</p>` : ""}
+    ${open && it.food ? `<div class="kv"><label>Food</label>${esc(it.food)}</div>` : ""}
+    ${open && it.foodNote ? `<div class="kv"><label>Dining note</label>${esc(it.foodNote)}</div>` : ""}
+    ${links.length ? `<div class="acts">${links.join("")}</div>` : ""}${alts}</div></li>`;
+}
+function legHtml(prev, it){
+  const a = prev ? endPt(prev) : "", b = startPt(it);
+  const link = a && b && a !== b ? ext(dirUrl(a, b), "Directions") : "";
+  if (!it.transport && !link) return "";
+  return `<li class="leg"><div></div><div class="rail"></div><div class="txt">${it.transport ? esc(it.transport) + " " : ""}${link}</div></li>`;
+}
+function viewPlan(trip){
+  const days = trip.days || [];
+  const d = days.find(x => x.n === state.day) || days[0];
+  if (!d) return `<p class="empty">This trip has no days yet.</p>`;
+  const strip = days.map(x => {
+    const dt = dayDate(trip, x.n), need = itemsOf(x.n).some(i => i.book === "need");
+    return `<button class="daytab${x.n === d.n ? " on" : ""}" data-act="day" data-n="${x.n}"><b>D${x.n}</b><span>${dt ? esc(fmtDay(dt)) : "no date"}</span>${need ? `<i title="Something to book"></i>` : ""}</button>`;
+  }).join("");
+  const rows = arrange(itemsOf(d.n)), dt = dayDate(trip, d.n);
+  const meta = [dt ? fmtFull(dt) : "Date not set", d.area, d.stay ? "Stay: " + d.stay : "", d.pass].filter(Boolean).map(esc).join(" · ");
+  let h = `<div class="strip">${strip}</div>
+    <section class="dayhead"><div class="dnum">D${d.n}</div><div><h2>${esc(d.title || "Day " + d.n)}</h2><p class="meta">${meta}${editable() ? ` · <button class="link" data-act="dayedit">Edit day</button>` : ""}</p></div></section>`;
+  for (const a of d.alerts || []) h += `<div class="alert">${esc(a)}</div>`;
+  if (!rows.length) h += `<p class="empty">Nothing planned for this day yet.</p>`;
+  else {
+    h += `<ol class="line">`; let prev = null;
+    for (const r of rows) { h += legHtml(prev, r.it) + stopHtml(trip, r); prev = r.it; }
+    h += `</ol>`;
+  }
+  const pts = rows.map(r => r.it.place || r.it.to).filter(Boolean).filter((p, i, a) => a.indexOf(p) === i).slice(0, 10);
+  const all = pts.length > 1 ? "https://www.google.com/maps/dir/?api=1&origin=" + enc(pts[0]) + "&destination=" + enc(pts[pts.length - 1]) + (pts.length > 2 ? "&waypoints=" + pts.slice(1, -1).map(enc).join("%7C") : "") : "";
+  h += `<div class="dayfoot">${editable() ? `<button class="btn primary" data-act="add" data-day="${d.n}">Add to this day</button>` : ""}${all ? ext(all, "All stops of this day on Google Maps") : ""}</div>`;
+  return h;
+}
+function viewOverview(trip){
+  return `<p class="hint">The whole trip at a glance. Choose a day to open it.</p>` + (trip.days || []).map(d => {
+    const dt = dayDate(trip, d.n), list = itemsOf(d.n), rows = arrange(list);
+    const need = list.filter(i => i.book === "need").length, warn = rows.filter(r => r.it.warn).length;
+    const names = rows.filter(r => r.it.type === "sight").slice(0, 4).map(r => r.it.name).join(" → ");
+    const pics = rows.map(r => phHtml(r.it, "span")).filter(Boolean).slice(0, 4).join("");
+    return `<button class="ovrow" data-act="day" data-n="${d.n}" data-go="plan"><div class="d">D${d.n}<small>${dt ? esc(fmtDay(dt)) : "no date"}</small></div>
+      <div><b>${esc(d.title || "Day " + d.n)}</b>${names ? `<p>${esc(names)}</p>` : ""}<p>${[d.stay ? "Stay: " + d.stay : "", rows.length + " stops", need ? need + " to book" : "", warn ? warn + " to check" : ""].filter(Boolean).map(esc).join(" · ")}</p>${pics ? `<div class="ovph">${pics}</div>` : ""}</div></button>`;
+  }).join("");
+}
+function bookRow(trip, it){
+  const done = it.book === "done";
+  return `<div class="brow${done ? " done" : ""}"><input type="checkbox" id="bk-${esc(it.id)}" data-act="book" data-id="${esc(it.id)}"${done ? " checked" : ""}${editable() ? "" : " disabled"} aria-label="Booked: ${esc(it.name)}">
+    <div><b>${esc(it.name)}</b><div class="sub">${esc(TYPES[it.type] || "")} · ${esc(whenText(trip, it))}${it.local ? " · " + esc(it.local) : ""}</div>
+    <div class="code"><label for="cd-${esc(it.id)}">Confirmation</label><input type="text" id="cd-${esc(it.id)}" data-act="code" data-id="${esc(it.id)}" value="${esc(it.code || "")}" placeholder="Code, seat or reservation time"${editable() ? "" : " disabled"}></div>${tixHtml(it)}${editable() ? `<div class="acts"><button class="link" data-act="attach" data-id="${esc(it.id)}">Attach ticket</button></div>` : ""}</div></div>`;
+}
+function viewBookings(trip){
+  const all = [...state.items.values()].sort((a, b) => (a.day ?? 99) - (b.day ?? 99) || cmp(a, b));
+  const need = all.filter(i => i.book === "need"), done = all.filter(i => i.book === "done"), tasks = all.filter(i => i.type === "task" && i.day == null);
+  let h = `<h2 class="sec">To book or confirm (${need.length})</h2>`;
+  h += need.length ? need.map(i => bookRow(trip, i)).join("") : `<p class="empty">Everything that needs a booking is booked.</p>`;
+  if (done.length) h += `<h2 class="sec">Booked (${done.length})</h2>` + done.map(i => bookRow(trip, i)).join("");
+  if (tasks.length) h += `<h2 class="sec">Before you go</h2>` + tasks.map(t => `<div class="brow${t.done ? " done" : ""}"><input type="checkbox" id="tk-${esc(t.id)}" data-act="task" data-id="${esc(t.id)}"${t.done ? " checked" : ""}${editable() ? "" : " disabled"} aria-label="Done: ${esc(t.name)}"><div><b>${esc(t.name)}</b>${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</div></div>`).join("");
+  return h;
+}
+function viewIdeas(trip){
+  const all = [...state.items.values()];
+  const parked = all.filter(i => i.day == null && i.type !== "task").sort(cmp);
+  const dayOpts = (trip.days || []).map(d => `<option value="${d.n}">D${d.n}${dayDate(trip, d.n) ? " · " + esc(fmtDay(dayDate(trip, d.n))) : ""}</option>`).join("");
+  let h = `<h2 class="sec">No day yet (${parked.length})</h2><p class="hint">Places you want to keep without deciding when. Give one a day and it moves into the plan.</p>`;
+  h += parked.length ? parked.map(i => `<div class="brow"><span class="ico">${ICON[i.type] || ICON.sight}</span><div>${phHtml(i, "button", " fl")}<b>${esc(i.name)}</b>${i.note ? `<div class="sub">${esc(i.note)}</div>` : ""}
+    <div class="code">${i.place ? ext(mapUrl(i.place), "Map") : ""}${editable() ? `<select id="mv-${esc(i.id)}" data-act="assign" data-id="${esc(i.id)}" aria-label="Move to a day"><option value="">Move to a day…</option>${dayOpts}</select><button class="link" data-act="edit" data-id="${esc(i.id)}">Edit</button>` : ""}</div></div></div>`).join("") : `<p class="empty">Nothing is parked here. Add a place without a day and it waits in this list.</p>`;
+  if (editable()) h += `<div class="dayfoot" style="margin-left:0"><button class="btn primary" data-act="add" data-day="">Add an idea</button></div>`;
+  const alts = [];
+  for (const d of trip.days || []) for (const r of arrange(itemsOf(d.n))) for (const a of r.alts) alts.push({a, main:r.it});
+  if (alts.length) h += `<h2 class="sec">Alternatives you kept (${alts.length})</h2>` + alts.map(({a, main}) => `<div class="brow"><span class="ico">${ICON[a.type] || ICON.sight}</span><div><b>${esc(a.name)}</b><div class="sub">${esc(whenText(trip, a))} · instead of ${esc(main.name)}</div>${a.note ? `<div class="sub">${esc(a.note)}</div>` : ""}
+    <div class="code">${a.place ? ext(mapUrl(a.place), "Map") : ""}${editable() ? `<button class="link" data-act="pick" data-id="${esc(a.id)}">Choose this</button>` : ""}</div></div></div>`).join("");
+  return h;
+}
+
+/* ---------- share and export ---------- */
+function ampm(t){ const m = mins(t), h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0"); return ((h + 11) % 12 + 1) + ":" + mm + (h < 12 ? " AM" : " PM"); }
+function events(trip){
+  const out = [];
+  for (const d of trip.days || []) {
+    const dt = dayDate(trip, d.n); if (!dt) continue;
+    for (const {it} of arrange(itemsOf(d.n))) {
+      if (it.cal === false) continue;
+      let s = it.start || null, e = it.end || null;
+      if (!s && SLOTS[it.slot]) [s, e] = SLOTS[it.slot].win;
+      if (s && (!e || mins(e) <= mins(s))) e = hhmm(Math.min(mins(s) + 60, 1439));
+      const desc = [it.local, it.transport ? "How to get there: " + it.transport : "", it.note, it.ok ? "✓ " + it.ok : "", it.warn ? "! " + it.warn : "", it.food ? "Food: " + it.food : "", it.foodNote, it.code ? "Booking: " + it.code : ""]
+        .filter(Boolean).join(" | ").replace(/\s*\n\s*/g, " ");
+      out.push({id:it.id, title:(it.type === "stay" ? "Stay: " : "") + it.name, dt, s, e, all:!s, nights:Math.max(1, +it.nights || 1), desc, loc:it.place || it.to || ""});
+    }
+  }
+  return out;
+}
+function csvRows(trip){
+  const us = dt => String(dt.getUTCMonth() + 1).padStart(2, "0") + "/" + String(dt.getUTCDate()).padStart(2, "0") + "/" + dt.getUTCFullYear();
+  return [["Subject","Start Date","Start Time","End Date","End Time","All Day Event","Description","Location"]].concat(events(trip).map(ev =>
+    [ev.title, us(ev.dt), ev.all ? "" : ampm(ev.s), us(ev.all ? new Date(ev.dt.getTime() + (ev.nights - 1) * 864e5) : ev.dt), ev.all ? "" : ampm(ev.e), ev.all ? "True" : "False", ev.desc, ev.loc]));
+}
+const toCsv = rows => rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+function tzOffset(tz, y, m, d, h, mi){
+  const guess = Date.UTC(y, m - 1, d, h, mi);
+  const f = new Intl.DateTimeFormat("en-US", {timeZone:tz, hourCycle:"h23", year:"numeric", month:"numeric", day:"numeric", hour:"numeric", minute:"numeric"});
+  const p = {}; for (const x of f.formatToParts(new Date(guess))) p[x.type] = x.value;
+  return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - guess) / 60000;
+}
+function utcStamp(tz, dt, t){
+  const y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), h = Math.floor(mins(t) / 60), mi = mins(t) % 60;
+  let off = 0; try { off = tzOffset(tz, y, m, d, h, mi); } catch (e) {}
+  return new Date(Date.UTC(y, m - 1, d, h, mi) - off * 60000).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+}
+const icsEsc = s => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+function fold(line){
+  const enc = new TextEncoder(); let out = "", cur = "", n = 0;
+  for (const ch of line) { const b = enc.encode(ch).length; if (n + b > 73) { out += cur + "\r\n "; cur = ""; n = 1; } cur += ch; n += b; }
+  return out + cur;
+}
+function toIcs(trip){
+  const tz = trip.tz || "UTC", ymd = dt => dt.toISOString().slice(0, 10).replace(/-/g, "");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Trip Timetable//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:" + icsEsc(trip.title || "Trip")];
+  for (const ev of events(trip)) {
+    L.push("BEGIN:VEVENT", "UID:" + state.tripId + "-" + ev.id + "@trip-timetable", "DTSTAMP:" + stamp);
+    if (ev.all) L.push("DTSTART;VALUE=DATE:" + ymd(ev.dt), "DTEND;VALUE=DATE:" + ymd(new Date(ev.dt.getTime() + ev.nights * 864e5)));
+    else L.push("DTSTART:" + utcStamp(tz, ev.dt, ev.s), "DTEND:" + utcStamp(tz, ev.dt, ev.e));
+    L.push("SUMMARY:" + icsEsc(ev.title)); if (ev.desc) L.push("DESCRIPTION:" + icsEsc(ev.desc)); if (ev.loc) L.push("LOCATION:" + icsEsc(ev.loc));
+    L.push("END:VEVENT");
+  }
+  L.push("END:VCALENDAR"); return L.map(fold).join("\r\n") + "\r\n";
+}
+function openShare(){
+  const trip = cur(); if (!trip) return;
+  const n = trip.start ? events(trip).length : 0, dlg = $("#dlg");
+  dlg.innerHTML = `<div class="dbody share"><h2>Share and export</h2>
+    ${siteHtml()}
+    <h3>Trip file</h3><p>The whole trip as one file, attached tickets and your own pictures included. Send it to your travel partner. They open it in their copy of this page and see your changes.</p>
+    <div class="row"><button class="btn primary" data-act="savetrip">Save trip file</button><button class="btn" data-act="opentrip">Open a trip file</button></div>
+    <h3>Calendar file</h3><p>${trip.start ? n + " timed stops for Google Calendar or Apple Calendar, in the trip's own time zone." + (inClaude ? " Inside Claude this is saved as a .csv file, which Google Calendar reads in your calendar's time zone." : " Importing it again updates the same events.") : "Set a start date first. A trip without dates has nothing to put in a calendar."}</p>
+    ${trip.start ? `<div class="row"><button class="btn" data-act="savecal">Save calendar file</button></div>` : ""}
+    ${db.seeded() ? `<h3>Start again</h3><p>Throw away the changes saved in this browser and go back to the plan that came with this file.</p>
+    <div class="row"><button class="btn danger" data-act="reset">Load the plan in this file</button></div>` : ""}
+    <div class="dfoot"><button class="btn" data-act="close">Close</button></div></div>`;
+  if (!dlg.open) dlg.showModal();
+}
+
+/* ---------- editing ---------- */
+const itemRef = id => db.doc("trips/" + state.tripId + "/items/" + id);
+async function write(fn){
+  try { await fn(); return true; }
+  catch (e) {
+    if (e && e.code === "invalid_argument" && state.canWrite !== true) { state.readOnly = true; toast("You can view this trip but not change it."); }
+    else if (e && e.code === "quota_exceeded") toast("This browser could not save the change. Its storage is full or blocked.");
+    else toast("That change was not saved. Check the connection and try again.");
+    schedule(); return false;
+  }
+}
+function openItem(it, isNew){
+  const trip = cur(), dlg = $("#dlg");
+  const sel = (v, cur0) => v === cur0 ? " selected" : "";
+  const dayOpts = `<option value="">No day yet</option>` + (trip.days || []).map(d => `<option value="${d.n}"${sel(d.n, it.day)}>D${d.n}${dayDate(trip, d.n) ? " · " + esc(fmtDay(dayDate(trip, d.n))) : ""}</option>`).join("");
+  dlg.innerHTML = `<form class="dbody" id="item-form" data-id="${esc(it.id || "")}" data-new="${isNew ? 1 : ""}" data-wiki="${esc(it.wiki || "")}">
+    <h2>${isNew ? "Add to the trip" : "Edit"}</h2>
+    <label class="field"><span>Name</span><input type="text" id="f-name" required value="${esc(it.name || "")}" placeholder="Café Central"></label>
+    <label class="field"><span>Local name or address line</span><input type="text" id="f-local" value="${esc(it.local || "")}"></label>
+    <div class="grid2">
+      <label class="field"><span>Kind</span><select id="f-type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${sel(k, it.type || "sight")}>${v}</option>`).join("")}</select></label>
+      <label class="field"><span>Day</span><select id="f-day">${dayOpts}</select></label>
+      <label class="field"><span>Part of day</span><select id="f-slot"><option value="">Not decided</option>${Object.entries(SLOTS).map(([k, v]) => `<option value="${k}"${sel(k, it.slot)}>${v.label}</option>`).join("")}</select></label>
+      <label class="field"><span>Start time</span><input type="time" id="f-start" value="${esc(it.start || "")}"></label>
+      <label class="field"><span>End time</span><input type="time" id="f-end" value="${esc(it.end || "")}"></label>
+      <label class="field"><span>Booking</span><select id="f-book"><option value="">Not needed</option><option value="need"${sel("need", it.book)}>To book</option><option value="done"${sel("done", it.book)}>Booked</option></select></label>
+    </div>
+    <label class="field"><span>Place for the map</span><input type="text" id="f-place" value="${esc(it.place || "")}" placeholder="Name and city, or an address"></label>
+    <label class="field"><span>How to get there</span><input type="text" id="f-transport" value="${esc(it.transport || "")}" placeholder="U4 to Schönbrunn"></label>
+    <label class="field"><span>Notes</span><textarea id="f-note" rows="4">${esc(it.note || "")}</textarea></label>
+    <label class="field"><span>Confirmation</span><input type="text" id="f-code" value="${esc(it.code || "")}"></label>
+    <label class="field"><span>Ticket or booking link</span><input type="text" id="f-link" value="${esc(it.link || "")}" placeholder="https://…" inputmode="url"></label>
+    ${isNew ? `<p class="hint">To add a ticket as a PDF or picture, save first and then choose Attach ticket.</p>` : `<div class="field"><span>Tickets and files</span><div id="tix-list">${tixEdit(it)}</div><div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="attach" data-id="${esc(it.id)}">Attach a ticket or file</button></div></div>`}
+    <div class="field"><span>Photo</span><div id="ph-now">${phNow(it)}</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="ph-q" value="${esc(it.name || "")}" placeholder="Search words" aria-label="Photo search words" style="flex:1 1 150px"><button type="button" class="btn" data-act="phsearch">Search photos</button><button type="button" class="btn" data-act="phupload">Use my own picture</button></div>
+      <p class="hint" id="ph-msg"></p><div class="phgrid" id="ph-grid" hidden></div>
+      <input type="text" id="f-imgurl" placeholder="Or paste an image address (https://…)" aria-label="Image address" inputmode="url" style="margin-top:8px">
+      <input type="hidden" id="f-img" value="${esc(it.img || "")}"><input type="hidden" id="f-imgby" value="${esc(it.imgBy || "")}"><input type="hidden" id="f-imgsrc" value="${esc(it.imgSrc || "")}"></div>
+    <div class="dfoot">${isNew ? "" : `<button type="button" class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button>`}<span class="sp"></span><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div>
+  </form>`;
+  dlg.showModal(); hydrate();
+}
+async function saveItem(form){
+  const val = id => $("#" + id, form).value.trim();
+  const data = {name:val("f-name"), local:val("f-local"), type:val("f-type"), day:val("f-day") ? +val("f-day") : null, slot:val("f-slot") || null,
+    start:val("f-start") || null, end:val("f-end") || null, book:val("f-book") || null, place:val("f-place"), transport:val("f-transport"), note:$("#f-note", form).value.trim(), code:val("f-code")};
+  const own = /^https:\/\/\S+$/.test(val("f-imgurl")), img = own ? val("f-imgurl") : val("f-img");
+  data.img = /^(https:\/\/|file:)\S+$/.test(img) ? img : null; data.imgBy = data.img && !own ? val("f-imgby") : ""; data.imgSrc = data.img && !own ? val("f-imgsrc") : "";
+  data.link = /^https:\/\/\S+$/.test(val("f-link")) ? val("f-link") : "";
+  if (!data.name) return;
+  const isNew = !!form.dataset.new;
+  const id = isNew ? "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : form.dataset.id;
+  const ok = await write(() => isNew ? itemRef(id).set({...data, ord:50, grp:null, pick:false, warn:null}) : itemRef(id).update(data));
+  if (ok) { $("#dlg").close(); if (data.day != null && state.view === "plan") { state.day = data.day; } schedule(); }
+}
+function openDates(){
+  const trip = cur(), dlg = $("#dlg");
+  dlg.innerHTML = `<form class="dbody" id="dates-form"><h2>Trip dates</h2>
+    <p class="hint">Day 1 starts on this date and the other days follow. Without a date the trip stays a plan by day number.</p>
+    <label class="field"><span>Start date (Day 1)</span><input type="date" id="f-date" value="${esc(trip.start || "")}"></label>
+    <div class="dfoot">${trip.start ? `<button type="button" class="btn danger" data-act="cleardates">Remove dates</button>` : ""}<span class="sp"></span><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div></form>`;
+  dlg.showModal();
+}
+async function pick(id){
+  const it = state.items.get(id); if (!it || !it.grp) return;
+  for (const g of [...state.items.values()].filter(x => x.grp === it.grp)) {
+    const want = g.id === id;
+    if (!!g.pick !== want) { if (!await write(() => itemRef(g.id).update({pick:want}))) return; }
+  }
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", async ev => {
+  const el = ev.target.closest("[data-act]"); if (!el) return;
+  const act = el.dataset.act, id = el.dataset.id;
+  if (act === "view") { state.view = el.dataset.v; pref.set("view", state.view); schedule(); }
+  else if (act === "day") { state.day = +el.dataset.n; pref.set("day." + state.tripId, String(state.day)); if (el.dataset.go) { state.view = el.dataset.go; pref.set("view", state.view); } schedule(); window.scrollTo({top:0}); }
+  else if (act === "more") { state.open.has(id) ? state.open.delete(id) : state.open.add(id); schedule(); }
+  else if (act === "edit") { const it = state.items.get(id); if (it) openItem(it, false); }
+  else if (act === "add") openItem({day:el.dataset.day ? +el.dataset.day : null, type:"sight"}, true);
+  else if (act === "pick") pick(id);
+  else if (act === "close") $("#dlg").close();
+  else if (act === "dates") { $("#dlg").open && $("#dlg").close(); openDates(); }
+  else if (act === "cleardates") { if (await write(() => db.doc("trips/" + state.tripId).update({start:null}))) $("#dlg").close(); }
+  else if (act === "share") openShare();
+  else if (act === "del") {
+    if (el.dataset.sure) { if (await write(() => itemRef(id).delete())) $("#dlg").close(); }
+    else { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; }
+  }
+  else if (act === "savetrip") toast(await saveFile(state.tripId + ".json", JSON.stringify(await exportFull(state.tripId)), "application/json") ? "Trip file saved." : "The file could not be saved here.");
+  else if (act === "opentrip") $("#file-in").click();
+  else if (act === "savecal") { const t = cur(); const ok = inClaude ? await saveFile(state.tripId + "-calendar.csv", toCsv(csvRows(t)), "text/csv") : await saveFile(state.tripId + ".ics", toIcs(t), "text/calendar"); toast(ok ? "Calendar file saved." : "The file could not be saved here."); }
+  else if (act === "reset") { if (el.dataset.sure) { resetAll(); $("#dlg").close(); toast("Loaded the plan that came with this file."); } else { el.dataset.sure = "1"; el.textContent = "Tap again: this discards your changes"; } }
+  else if (act === "usenew") { resetAll(); toast("New plan loaded."); }
+  else if (act === "keepmine") { db.keep(); schedule(); }
+  else if (act === "photo") openPhoto(state.items.get(id));
+  else if (act === "attach") { state.attachFor = id; $("#att-in").click(); }
+  else if (act === "unattach") detach(id, el.dataset.fid);
+  else if (act === "phsearch") runPhotoSearch();
+  else if (act === "phpick") { setPhoto(el.dataset.u, el.dataset.by, el.dataset.src); for (const b of document.querySelectorAll("#ph-grid button")) b.classList.toggle("on", b === el); }
+  else if (act === "phupload") $("#img-in").click();
+  else if (act === "phclear") setPhoto("", "", "");
+  else if (act === "newtrip") { $("#dlg").open && $("#dlg").close(); openNewTrip(); }
+  else if (act === "dayedit") openDay();
+  else if (act === "copylink") { const i = $("#share-url"); try { await navigator.clipboard.writeText(i.value); toast("Link copied."); } catch (e) { i.focus(); i.select(); toast("Copy the selected link."); } }
+  else if (act === "savetoken") { const t = $("#gh-token").value.trim(); if (t) { pref.set("ghtoken", t); openShare(); } }
+  else if (act === "forgettoken") { pref.set("ghtoken", ""); openShare(); }
+  else if (act === "publish") {
+    const label = el.textContent; el.disabled = true; el.textContent = "Publishing…";
+    let r = "fail"; try { r = await publish(!!el.dataset.force); } catch (e) {}
+    if (r === "ok") { toast("Published. The link shows the new version within a few minutes."); openShare(); schedule(); }
+    else { el.disabled = false; if (r === "newer") { el.dataset.force = "1"; el.textContent = "The website has a newer version. Tap again to replace it"; } else { el.textContent = label; toast(r === "auth" ? "GitHub did not accept the access token for this repository." : "Publishing did not work. Check the connection and try again."); } }
+  }
+  else if (act === "takeremote" || act === "keeplocal") {
+    const r = state.remote[state.tripId]; if (!r) return; delete state.remote[state.tripId];
+    const rec = {fid:r.sh.fid, key:r.sh.key, ver:+r.o.ver || 1, dirty:act === "keeplocal"};
+    if (act === "takeremote") { await importFull(r.o); toast("Website version loaded."); }
+    sync.set(state.tripId, rec); schedule();
+  }
+});
+document.addEventListener("change", async ev => {
+  const el = ev.target, act = el.dataset && el.dataset.act, id = el.dataset && el.dataset.id;
+  if (el.id === "trip-select") { openTrip(el.value); return; }
+  if (!act) return;
+  if (act === "book") await write(() => itemRef(id).update({book:el.checked ? "done" : "need"}));
+  else if (act === "task") await write(() => itemRef(id).update({done:el.checked}));
+  else if (act === "code") { const it = state.items.get(id); if (it && (it.code || "") !== el.value.trim()) await write(() => itemRef(id).update({code:el.value.trim()})); }
+  else if (act === "assign" && el.value) await write(() => itemRef(id).update({day:+el.value}));
+});
+document.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  if (ev.target.id === "item-form") saveItem(ev.target);
+  else if (ev.target.id === "trip-form") {
+    const n = Math.max(1, Math.min(60, +$("#f-days").value || 1)), id = "t" + Date.now().toString(36) + rnd(3); let tz = "UTC"; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) {}
+    const meta = {title:$("#f-title").value.trim() || "New trip", sub:"", start:$("#f-date").value || null, tz, order:Date.now(), days:Array.from({length:n}, (_, i) => ({n:i + 1, title:"", area:"", stay:"", alerts:[]}))};
+    if (await write(() => db.doc("trips/" + id).set(meta))) { $("#dlg").close(); state.view = "plan"; openTrip(id); }
+  }
+  else if (ev.target.id === "day-form") {
+    const days = (cur().days || []).map(d => d.n === state.day ? {...d, title:$("#f-dtitle").value.trim(), area:$("#f-darea").value.trim(), stay:$("#f-dstay").value.trim()} : d);
+    if (await write(() => db.doc("trips/" + state.tripId).update({days}))) $("#dlg").close();
+  }
+  else if (ev.target.id === "dates-form") { const v = $("#f-date", ev.target).value; if (await write(() => db.doc("trips/" + state.tripId).update({start:v || null}))) $("#dlg").close(); }
+});
+$("#file-in").addEventListener("change", async ev => {
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  try {
+    const o = JSON.parse(await f.text());
+    if (!validTrip(o)) throw 0;
+    const id = await importFull(o); sync.touch(id); if ($("#dlg").open) $("#dlg").close(); openTrip(id); toast("Trip loaded from the file.");
+  } catch (e) { toast("That file is not a trip file from this page."); }
+});
+$("#view").addEventListener("focusout", () => { if (state.dirty) setTimeout(schedule, 0); });
+window.addEventListener("hashchange", () => { const t = shareTok(); if (t) pull(t, false); });
+$("#att-in").addEventListener("change", async ev => {
+  const list = [...(ev.target.files || [])]; ev.target.value = "";
+  const id = state.attachFor, it = state.items.get(id); if (!it || !list.length) return;
+  const metas = [...(it.files || [])]; let added = 0;
+  for (const f of list) {
+    if (f.size > 10485760) { toast(f.name + " is larger than 10 MB and was not added."); continue; }
+    const fid = "f" + rnd(9); await files.put(fid, new Blob([f], {type:typeOf(f)})); metas.push({id:fid, name:String(f.name || "ticket").slice(0, 80), size:f.size}); added++;
+  }
+  if (added && await write(() => itemRef(id).update({files:metas}))) { toast(added > 1 ? "Tickets attached." : "Ticket attached."); refreshTix(id, metas); }
+});
+$("#img-in").addEventListener("change", async ev => {
+  const f = (ev.target.files || [])[0]; ev.target.value = ""; if (!f || !$("#item-form")) return;
+  const b = await shrink(f), fid = "p" + rnd(9); await files.put(fid, new Blob([b], {type:safeType(b.type)})); setPhoto("file:" + fid, "", "");
+});
+document.addEventListener("error", ev => { const t = ev.target; if (t && t.tagName === "IMG") { const b = t.closest(".ph, .phgrid button"); if (b) b.hidden = true; } }, true);
+document.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.id === "ph-q") { ev.preventDefault(); runPhotoSearch(); } });
+
+/* ---------- data ---------- */
+function openTrip(id){
+  if (unsubItems) { unsubItems(); unsubItems = null; }
+  state.tripId = id; state.items = new Map(); state.itemsReady = false; state.open = new Set();
+  pref.set("trip", id);
+  const trip = cur(), n = (trip && trip.days || []).length;
+  let day = +(pref.get("day." + id) || 0);
+  if (!(day >= 1 && day <= n)) {
+    day = 1; const d1 = dayDate(trip, 1);
+    if (d1) { const diff = Math.floor((Date.now() - d1.getTime()) / 864e5) + 1; if (diff >= 1 && diff <= n) day = diff; }
+  }
+  state.day = day;
+  unsubItems = db.collection("trips/" + id + "/items").limit(1000).onSnapshot(snap => {
+    const m = new Map(); for (const d of snap.docs) m.set(d.id, {...d.data(), id:d.id});
+    state.items = m; state.itemsReady = true; wiki.fill([...m.values()].filter(i => !i.img).map(i => i.wiki)); schedule();
+  }, () => { state.itemsReady = true; toast("This trip can't be read right now."); schedule(); });
+  schedule();
+}
+async function init(){
+  const v = pref.get("view"); if (VIEWS.includes(v)) state.view = v;
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.data) { if (VIEWS.includes(hot.data.view)) state.view = hot.data.view; }
+  if (hot && hot.snapshot) hot.snapshot(() => ({view:state.view}));
+  render();
+  let seed = {version:"0", trips:{}};
+  try { seed = JSON.parse($("#seed").textContent); } catch (e) {}
+  try { cfg = {...cfg, ...JSON.parse($("#cfg").textContent)}; } catch (e) {}
+  db = makeLocalDb(seed); state.canWrite = true;
+  for (const [tid, t] of Object.entries(seed.trips || {})) if (t.share && !sync.get(tid)) sync.set(tid, {...t.share, dirty:false});
+  if (inClaude) window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+  const timer = 0;
+  db.collection("trips").onSnapshot(snap => {
+    if (!snap.metadata || !snap.metadata.fromCache) clearTimeout(timer);
+    state.trips = new Map(snap.docs.map(x => [x.id, x.data()]));
+    state.mode = "ready";
+    if (!state.tripId || !state.trips.has(state.tripId)) {
+      const saved = pref.get("trip");
+      const first = [...state.trips.entries()].sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))[0];
+      const id = saved && state.trips.has(saved) ? saved : first ? first[0] : null;
+      if (id) openTrip(id); else { state.tripId = null; schedule(); }
+    } else schedule();
+  }, () => { clearTimeout(timer); state.mode = "error"; schedule(); });
+  const tok = shareTok();
+  if (tok) { state.pulling = true; pull(tok, false).finally(() => { state.pulling = false; schedule(); }); }
+  for (const [, sh] of sync.all()) if (!tok || sh.fid !== tok.fid) pull(sh, true);
+}
+init();
+})();
+</script>
+</body>
+</html>
