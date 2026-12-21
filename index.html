@@ -133,6 +133,14 @@ h2.sec{font:600 20px/1.2 var(--display);letter-spacing:.06em;text-transform:uppe
 .brow .code input{max-width:260px}
 .brow.done b{text-decoration:line-through;color:var(--muted)}
 .empty{background:var(--card);border:1px dashed var(--rule);border-radius:8px;padding:18px;color:var(--muted);margin-top:12px}
+.tcard{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:12px 16px;margin-top:10px}
+.tcard h3{font:600 19px/1.25 var(--display);letter-spacing:.03em;margin:0}
+.tcard p{margin:6px 0 0;font-size:15px;overflow-wrap:anywhere}
+.tcard ul{margin:6px 0 0;padding-left:20px;font-size:15px}
+.tcard li{margin:3px 0;overflow-wrap:anywhere}
+details.general{margin-top:10px}
+details.general summary{cursor:pointer;font:600 16px/1.3 var(--display);letter-spacing:.04em;padding:6px 0}
+.field textarea{min-height:170px;font:15px/1.5 var(--body);resize:vertical}
 
 dialog{border:0;border-radius:10px;padding:0;width:min(580px,calc(100vw - 24px));background:var(--card);color:var(--ink);max-height:calc(100vh - 24px)}
 dialog::backdrop{background:rgba(8,16,24,.55)}
@@ -202,7 +210,8 @@ const SLOTS = {
   evening:{label:"Evening", at:1110, win:["18:30","20:30"]}
 };
 const TYPES = {sight:"Sight", food:"Food", move:"Transport", stay:"Stay", task:"To do"};
-const VIEWS = ["plan","overview","bookings","ideas"];
+const VIEWS = ["plan","overview","bookings","transport","ideas"];
+const VIEW_NAMES = {plan:"Plan", overview:"Overview", bookings:"Bookings", transport:"Transport", ideas:"Ideas"};
 const svg = d => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 const ICON = {
   sight: svg('<path d="M2.5 13.5h11M4 13.5V7l4-3 4 3v6.5M7 13.5v-3h2v3"/>'),
@@ -526,7 +535,7 @@ function render(){
   const stale = db.stale() ? `<div class="banner"><p>This file carries a newer plan than the changes saved in this browser.</p><button class="btn primary" data-act="usenew">Use the new plan</button><button class="btn" data-act="keepmine">Keep my version</button></div>` : "";
   const sh = sync.get(state.tripId);
   const newer = state.remote[state.tripId] ? `<div class="banner"><p>A newer version of this trip is on the website, and this device also has its own changes.</p><button class="btn primary" data-act="takeremote">Use the website version</button><button class="btn" data-act="keeplocal">Keep mine</button></div>` : "";
-  v.innerHTML = stale + newer + (state.view === "overview" ? viewOverview(trip) : state.view === "bookings" ? viewBookings(trip) : state.view === "ideas" ? viewIdeas(trip) : viewPlan(trip))
+  v.innerHTML = stale + newer + (state.view === "overview" ? viewOverview(trip) : state.view === "bookings" ? viewBookings(trip) : state.view === "ideas" ? viewIdeas(trip) : state.view === "transport" ? viewTransport(trip) : viewPlan(trip))
     + `<p class="foot">${sh && sh.ver ? (sh.dirty ? "You have changes on this device that are not on the website link yet. Publish them from Share and export. " : "This trip matches version " + sh.ver + " on the website link. ") : ""}Changes are saved in this browser only, until you publish them or send a trip file.</p>`;
   hydrate();
 }
@@ -550,7 +559,7 @@ function renderTop(trip){
 }
 function renderTabs(trip){
   const need = trip ? [...state.items.values()].filter(i => i.book === "need").length : 0;
-  $("#tabs").innerHTML = VIEWS.map(v => `<button data-act="view" data-v="${v}" class="${v === state.view ? "on" : ""}">${v === "plan" ? "Plan" : v === "overview" ? "Overview" : v === "bookings" ? "Bookings" : "Ideas"}${v === "bookings" && need ? `<span class="n">${need}</span>` : ""}</button>`).join("");
+  $("#tabs").innerHTML = VIEWS.map(v => `<button data-act="view" data-v="${v}" class="${v === state.view ? "on" : ""}">${VIEW_NAMES[v]}${v === "bookings" && need ? `<span class="n">${need}</span>` : ""}</button>`).join("");
 }
 function stopHtml(trip, r){
   const it = r.it, open = state.open.has(it.id), slot = SLOTS[it.slot];
@@ -642,6 +651,53 @@ function viewIdeas(trip){
     <div class="code">${a.place ? ext(mapUrl(a.place), "Map") : ""}${editable() ? `<button class="link" data-act="pick" data-id="${esc(a.id)}">Choose this</button>` : ""}</div></div></div>`).join("");
   return h;
 }
+
+/* ---------- transport: this trip's ticket notes, plus general advice for every trip ---------- */
+const TRANSPORT_TEMPLATE = "- 單程票：\n- 日票／多日票／週票／月票：\n- 機場進出（要不要另外買機場段）：\n- 這趟建議買：\n- 在哪裡買（官方 App）：\n- 施工、停駛或假日班次：";
+const GENERAL = [
+  ["先數趟數，再選票", "把每天要搭的段數數出來（行程分頁的交通段），單程價 × 趟數，再和日票、多日票、週票、月票比。停留 4–5 天時，週票或月票常和 72 小時票差不多價，而且不用算時間。"],
+  ["看清楚票從什麼時候開始算", "有些票可以自選開始日（例：布達佩斯月票從選定那天 0:00 起），有些從第一次打票或啟動算起（例：維也納紙本 7 日票）。開始時間設在第一次搭車前。"],
+  ["機場常在市區票範圍外", "確認機場那段要不要另外買，以及有多日票時只要補哪一段。機場快線和機場巴士通常比一般火車貴，先比一般火車、區域車。"],
+  ["出發前一週查施工與停駛", "大型施工會改路線好幾個月（例：維也納 S-Bahn 主幹線 2026 年 9 月到 2027 年 10 月封閉）。當天前一晚用當地官方 App 查班次。"],
+  ["假日班次", "聖誕、新年和國定假日常常提早收班或只剩夜間車。看官方的假日時刻表，晚上抵達就預留叫車的時間與預算。"],
+  ["數位票通常比較便宜", "官方 App 的數位票常比紙本便宜一點（例：維也納單程 €3.00 對 €3.20）。手機沒電就沒有票：帶行動電源，或把票截圖存好（如果當地接受）。"],
+  ["打票、啟動、帶證件", "紙本票多半要在上車前打票；數位票要先啟動。實名的週票、月票要帶登記的證件正本。查票罰款通常很高。"],
+  ["跨城火車：早訂、看清楚車站", "同一個城市常有好幾個火車站（例：Budapest-Kelenföld 與 Keleti），票上寫哪一站就去哪一站。早訂通常比較便宜。"],
+  ["從德國出發", "有 Deutschlandticket 或學期票，就能坐區域車到機場；沒有的話，比較單程票和當地的團體日票（DB Navigator 會算）。"]
+];
+function tBody(t){
+  let h = "", list = [];
+  const flush = () => { if (list.length) { h += "<ul>" + list.map(x => `<li>${esc(x)}</li>`).join("") + "</ul>"; list = []; } };
+  for (const line of String(t || "").split("\n")) {
+    const m = /^\s*[-•・]\s*(.*)$/.exec(line);
+    if (m) { if (m[1].trim()) list.push(m[1]); }
+    else { flush(); if (line.trim()) h += `<p>${esc(line)}</p>`; }
+  }
+  flush(); return h;
+}
+function viewTransport(trip){
+  const secs = Array.isArray(trip.transport) ? trip.transport : [];
+  let h = `<h2 class="sec">This trip</h2><p class="hint">Which tickets to buy, where, and what to watch out for. Prices change: each note says when it was checked.</p>`;
+  h += secs.length ? secs.map((x, i) => `<div class="tcard"><h3>${esc(x.title || "")}</h3>${tBody(x.body)}${x.ok ? `<p class="okline">${esc(x.ok)}</p>` : ""}${x.warn ? `<p class="warn">${esc(x.warn)}</p>` : ""}${editable() ? `<div class="acts"><button class="link" data-act="tedit" data-i="${i}">Edit</button></div>` : ""}</div>`).join("")
+    : `<div class="empty"><p>No transport notes for this trip yet.</p><p>Add one card per city or leg. The new card starts with the questions worth answering before you buy tickets.</p></div>`;
+  if (editable()) h += `<div class="dayfoot" style="margin-left:0"><button class="btn primary" data-act="tedit" data-i="">Add a city or leg</button></div>`;
+  h += `<h2 class="sec">General advice</h2><details class="general"${secs.length ? "" : " open"}><summary>Checklist for any trip (${GENERAL.length})</summary>` +
+    GENERAL.map(([t, d]) => `<div class="tcard"><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join("") + `</details>`;
+  return h;
+}
+function openTransport(i){
+  const trip = cur(); if (!trip) return;
+  const secs = Array.isArray(trip.transport) ? trip.transport : [], isNew = i === "" || i == null || !secs[+i];
+  const x = isNew ? {title:"", body:TRANSPORT_TEMPLATE, ok:"", warn:""} : secs[+i], dlg = $("#dlg");
+  dlg.innerHTML = `<form class="dbody" id="transport-form" data-i="${isNew ? "" : +i}"><h2>${isNew ? "New transport card" : "Edit transport card"}</h2>
+    <label class="field"><span>City or leg</span><input type="text" id="f-ttitle" value="${esc(x.title)}" placeholder="維也納" required></label>
+    <label class="field"><span>Notes (start a line with "- " for a list)</span><textarea id="f-tbody">${esc(x.body)}</textarea></label>
+    <label class="field"><span>Checked (source and date)</span><input type="text" id="f-tok" value="${esc(x.ok)}"></label>
+    <label class="field"><span>To confirm</span><input type="text" id="f-twarn" value="${esc(x.warn)}"></label>
+    <div class="dfoot">${isNew ? "" : `<button type="button" class="btn danger" data-act="tdel" data-i="${+i}">Delete</button>`}<span class="sp"></span><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Save</button></div></form>`;
+  dlg.showModal();
+}
+async function saveTransport(list){ if (await write(() => db.doc("trips/" + state.tripId).update({transport:list}))) $("#dlg").close(); }
 
 /* ---------- share and export ---------- */
 function ampm(t){ const m = mins(t), h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0"); return ((h + 11) % 12 + 1) + ":" + mm + (h < 12 ? " AM" : " PM"); }
@@ -816,6 +872,8 @@ document.addEventListener("click", async ev => {
   else if (act === "phclear") setPhoto("", "", "");
   else if (act === "newtrip") { $("#dlg").open && $("#dlg").close(); openNewTrip(); }
   else if (act === "dayedit") openDay();
+  else if (act === "tedit") openTransport(el.dataset.i);
+  else if (act === "tdel") { const list = [...(cur().transport || [])]; list.splice(+el.dataset.i, 1); saveTransport(list); }
   else if (act === "copylink") { const i = $("#share-url"); try { await navigator.clipboard.writeText(i.value); toast("Link copied."); } catch (e) { i.focus(); i.select(); toast("Copy the selected link."); } }
   else if (act === "savetoken") { const t = $("#gh-token").value.trim(); if (t) { pref.set("ghtoken", t); openShare(); } }
   else if (act === "forgettoken") { pref.set("ghtoken", ""); openShare(); }
@@ -852,6 +910,12 @@ document.addEventListener("submit", async ev => {
   else if (ev.target.id === "day-form") {
     const days = (cur().days || []).map(d => d.n === state.day ? {...d, title:$("#f-dtitle").value.trim(), area:$("#f-darea").value.trim(), stay:$("#f-dstay").value.trim()} : d);
     if (await write(() => db.doc("trips/" + state.tripId).update({days}))) $("#dlg").close();
+  }
+  else if (ev.target.id === "transport-form") {
+    const f = ev.target, list = [...(cur().transport || [])];
+    const x = {title:$("#f-ttitle", f).value.trim(), body:$("#f-tbody", f).value.replace(/\s+$/, ""), ok:$("#f-tok", f).value.trim(), warn:$("#f-twarn", f).value.trim()};
+    if (f.dataset.i === "") list.push(x); else list[+f.dataset.i] = x;
+    saveTransport(list);
   }
   else if (ev.target.id === "dates-form") { const v = $("#f-date", ev.target).value; if (await write(() => db.doc("trips/" + state.tripId).update({start:v || null}))) $("#dlg").close(); }
 });
